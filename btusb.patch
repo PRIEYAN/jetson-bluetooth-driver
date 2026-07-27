@@ -1,0 +1,16 @@
+--- a/drivers/bluetooth/btusb.c
++++ b/drivers/bluetooth/btusb.c
+@@ -66,6 +66,13 @@
+ #define BTUSB_CW6622		0x100000
+
+ static const struct usb_device_id btusb_table[] = {
++	/* TP-Link UB400 (Realtek RTL8761BU rebadge) - must precede the
++	 * generic class-match entries below, which would otherwise win
++	 * the linear id-table scan first and prevent BTUSB_REALTEK from
++	 * ever being set for this device.
++	 */
++	{ USB_DEVICE(0x2357, 0x0604), .driver_info = BTUSB_REALTEK },
++
+ 	/* Generic Bluetooth USB device */
+ 	{ USB_DEVICE_INFO(0xe0, 0x01, 0x01) },
+

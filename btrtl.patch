@@ -1,0 +1,89 @@
+--- a/drivers/bluetooth/btrtl.c
++++ b/drivers/bluetooth/btrtl.c
+@@ -83,6 +83,7 @@
+ 		{ RTL_ROM_LMP_8821A, 2 },
+ 		{ RTL_ROM_LMP_8761A, 3 },
+ 		{ RTL_ROM_LMP_8822B, 8 },
++		{ RTL_ROM_LMP_8761A, 14 }, /* RTL8761BU, same lmp_subver as 8761A */
+ 	};
+
+ 	ret = rtl_read_rom_version(hdev, &rom_version);
+@@ -321,8 +322,8 @@
+ 	return ret;
+ }
+
+-static int btrtl_setup_rtl8723b(struct hci_dev *hdev, u16 lmp_subver,
+-				const char *fw_name)
++static int btrtl_setup_rtl8723b(struct hci_dev *hdev, u16 lmp_subver,
++				const char *fw_name, const char *cfg_name_override)
+ {
+ 	unsigned char *fw_data = NULL;
+ 	const struct firmware *fw;
+@@ -332,6 +333,11 @@
+ 	u8 *tbuff;
+ 	char *cfg_name = NULL;
+
++	if (cfg_name_override) {
++		cfg_name = (char *)cfg_name_override;
++		goto have_cfg_name;
++	}
++
+ 	switch (lmp_subver) {
+ 	case RTL_ROM_LMP_8723B:
+ 		cfg_name = "rtl_bt/rtl8723b_config.bin";
+@@ -351,6 +357,8 @@
+ 		break;
+ 	}
+
++have_cfg_name:
++
+ 	if (cfg_name) {
+ 		cfg_sz = rtl_load_config(hdev, cfg_name, &cfg_buff);
+ 		if (cfg_sz < 0)
+@@ -424,6 +432,7 @@
+ 	struct sk_buff *skb;
+ 	struct hci_rp_read_local_version *resp;
+ 	u16 lmp_subver;
++	u16 hci_rev;
+
+ 	skb = btrtl_read_local_version(hdev);
+ 	if (IS_ERR(skb))
+@@ -435,6 +444,7 @@
+ 		resp->lmp_ver, resp->lmp_subver);
+
+ 	lmp_subver = le16_to_cpu(resp->lmp_subver);
++	hci_rev = le16_to_cpu(resp->hci_rev);
+ 	kfree_skb(skb);
+
+ 	/* Match a set of subver values that correspond to stock firmware,
+@@ -448,16 +458,24 @@
+ 		return btrtl_setup_rtl8723a(hdev);
+ 	case RTL_ROM_LMP_8723B:
+ 		return btrtl_setup_rtl8723b(hdev, lmp_subver,
+-					    "rtl_bt/rtl8723b_fw.bin");
++					    "rtl_bt/rtl8723b_fw.bin", NULL);
+ 	case RTL_ROM_LMP_8821A:
+ 		return btrtl_setup_rtl8723b(hdev, lmp_subver,
+-					    "rtl_bt/rtl8821a_fw.bin");
++					    "rtl_bt/rtl8821a_fw.bin", NULL);
+ 	case RTL_ROM_LMP_8761A:
+-		return btrtl_setup_rtl8723b(hdev, lmp_subver,
+-					    "rtl_bt/rtl8761a_fw.bin");
++		/* hci_rev 0x000b identifies the RTL8761BU USB variant, which
++		 * shares lmp_subver 0x8761 with the RTL8761A but requires its
++		 * own firmware/config pair; upstream distinguishes these by
++		 * (lmp_subver, hci_rev, hci_ver), which this driver predates.
++		 */
++		if (hci_rev == 0x000b)
++			return btrtl_setup_rtl8723b(hdev, lmp_subver,
++					    "rtl_bt/rtl8761bu_fw.bin",
++					    "rtl_bt/rtl8761bu_config.bin");
++		return btrtl_setup_rtl8723b(hdev, lmp_subver,
++					    "rtl_bt/rtl8761a_fw.bin", NULL);
+ 	case RTL_ROM_LMP_8822B:
+ 		return btrtl_setup_rtl8723b(hdev, lmp_subver,
+-					    "rtl_bt/rtl8822b_fw.bin");
++					    "rtl_bt/rtl8822b_fw.bin", NULL);
+ 	default:
+ 		BT_INFO("rtl: assuming no firmware upload needed.");
+ 		return 0;
